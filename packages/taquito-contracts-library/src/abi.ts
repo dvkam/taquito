@@ -94,7 +94,11 @@ export function deriveEntrypoints(parameter: MichelsonV1Expression): Entrypoints
     const fieldName = getFieldAnnotation(expr.annots);
     const isOr = expr.prim === 'or' && Array.isArray(expr.args) && expr.args.length === 2;
 
-    if (fieldName && !(isRoot && fieldName === 'default') && !(fieldName in entrypoints)) {
+    if (
+      fieldName &&
+      !(isRoot && fieldName === 'default' && !isOr) &&
+      !Object.prototype.hasOwnProperty.call(entrypoints, fieldName)
+    ) {
       entrypoints[fieldName] = stripFieldAnnotation(expr);
     }
 
