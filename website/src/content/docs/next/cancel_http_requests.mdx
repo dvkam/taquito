@@ -27,6 +27,15 @@ const blockHashPromise = httpBackend.createRequest<string>({
 
 // Cancels only this request while preserving built-in timeouts and retries
 controller.abort();
+
+try {
+  const blockHash = await blockHashPromise;
+  console.log(blockHash);
+} catch (error) {
+  if (!controller.signal.aborted) {
+    throw error;
+  }
+}
 ```
 
 ### Scoped cancellation for `RpcClient` and `TezosToolkit`
