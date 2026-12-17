@@ -63,10 +63,28 @@ function parseArgs(argv) {
 }
 
 async function fetchContractScript(rpcUrl, address, block) {
-  const url = `${rpcUrl}/chains/main/blocks/${encodeURIComponent(block)}/context/contracts/${encodeURIComponent(address)}/script`;
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
+  const baseUrl = `${rpcUrl}/chains/main/blocks/${encodeURIComponent(block)}/context/contracts/${encodeURIComponent(address)}/script`;
+  const normalizedResponse = await fetch(`${baseUrl}/normalized`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ unparsing_mode: 'Optimized' }),
+  });
+  if (normalizedResponse.ok) {
+    return normalizedResponse.json();
+  }
+  if (normalizedResponse.status !== 404 && normalizedResponse.status !== 405) {
+    throw new Error(
+      `RPC request failed (${normalizedResponse.status}) for ${address}: ${await normalizedResponse.text()}`
+    );
+  }
+  const response = await fetch(baseUrl, { headers: { Accept: 'application/json' } });
   if (!response.ok) {
-    throw new Error(`RPC request failed (${response.status}) for ${address}: ${await response.text()}`);
+    throw new Error(
+      `RPC request failed (${response.status}) for ${address}: ${await response.text()}`
+    );
   }
   return response.json();
 }
