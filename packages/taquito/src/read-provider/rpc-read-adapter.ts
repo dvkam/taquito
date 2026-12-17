@@ -276,12 +276,12 @@ export class RpcReadAdapter implements TzReadProvider {
       typeof this.rpc.getBlockHeaderShell === 'function' &&
       typeof this.rpc.getOperationHashes === 'function'
     ) {
-      const [hash, header, operationHashes] = await Promise.all([
-        isBlockHashIdentifier(blockId)
-          ? Promise.resolve(blockId)
-          : this.rpc.getBlockHash({ block: blockId }),
-        this.rpc.getBlockHeaderShell({ block: blockId }),
-        this.rpc.getOperationHashes({ block: blockId }),
+      const hash = isBlockHashIdentifier(blockId)
+        ? blockId
+        : await this.rpc.getBlockHash({ block: blockId });
+      const [header, operationHashes] = await Promise.all([
+        this.rpc.getBlockHeaderShell({ block: hash }),
+        this.rpc.getOperationHashes({ block: hash }),
       ]);
       return {
         hash,

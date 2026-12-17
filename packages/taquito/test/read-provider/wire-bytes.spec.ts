@@ -89,7 +89,7 @@ describe('Wire-byte RPC optimizations', () => {
     const rpc = new RpcClient('http://unused.invalid');
     const getBlock = vi.spyOn(rpc, 'getBlock');
     const getBlockHash = vi.spyOn(rpc, 'getBlockHash').mockResolvedValue(blockHash);
-    vi.spyOn(rpc, 'getBlockHeaderShell').mockResolvedValue({
+    const getShell = vi.spyOn(rpc, 'getBlockHeaderShell').mockResolvedValue({
       level: 500,
       proto: 24,
       predecessor,
@@ -99,7 +99,9 @@ describe('Wire-byte RPC optimizations', () => {
       fitness: [],
       context: 'Co',
     });
-    vi.spyOn(rpc, 'getOperationHashes').mockResolvedValue([[], [], [], ['ooTestHash']]);
+    const getOpHashes = vi
+      .spyOn(rpc, 'getOperationHashes')
+      .mockResolvedValue([[], [], [], ['ooTestHash']]);
 
     const adapter = new RpcReadAdapter(rpc);
 
@@ -110,12 +112,40 @@ describe('Wire-byte RPC optimizations', () => {
       operationHashes: [[], [], [], ['ooTestHash']],
     });
     expect(getBlockHash).toHaveBeenCalledTimes(1);
+    expect(getShell).toHaveBeenCalledWith({ block: blockHash });
+    expect(getOpHashes).toHaveBeenCalledWith({ block: blockHash });
     expect(getBlock).not.toHaveBeenCalled();
 
     const byHashSummary = await adapter.getBlockConfirmationSummary(blockHash);
     expect(byHashSummary.hash).toBe(blockHash);
     expect(getBlockHash).toHaveBeenCalledTimes(1);
     expect(getBlock).not.toHaveBeenCalled();
+  });
+
+  it('falls back cleanly when RpcClientCache wraps a legacy RPC client without compact methods', async () => {
+    const legacyRpc = {
+      getRpcUrl: () => 'http://legacy.invalid',
+      getBlockHeader: vi.fn().mockResolvedValue({
+        level: 42,
+        proto: 24,
+        predecessor: 'BPrev',
+        timestamp: '2026-12-17T00:00:00Z',
+        validation_pass: 4,
+        operations_hash: 'LLo',
+        fitness: [],
+        context: 'Co',
+      }),
+      getBlock: vi.fn().mockResolvedValue({
+        operations: [[], [], [], [{ hash: 'ooLegacy' }]],
+      }),
+    } as any;
+    const cache = new RpcClientCache(legacyRpc);
+    try {
+      expect((await cache.getBlockHeaderShell()).level).toBe(42);
+      expect(await cache.getOperationHashes()).toEqual([[], [], [], ['ooLegacy']]);
+    } finally {
+      cache.deleteAllCachedData();
+    }
   });
 
   it('caches chain_id in RpcReadAdapter and retries after a failed lookup', async () => {
