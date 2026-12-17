@@ -99,7 +99,12 @@ export function deriveEntrypoints(parameter: MichelsonV1Expression): Entrypoints
       !(isRoot && fieldName === 'default' && !isOr) &&
       !Object.prototype.hasOwnProperty.call(entrypoints, fieldName)
     ) {
-      entrypoints[fieldName] = stripFieldAnnotation(expr);
+      Object.defineProperty(entrypoints, fieldName, {
+        value: stripFieldAnnotation(expr),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
 
     if (isOr && expr.args) {
