@@ -14,6 +14,8 @@ function isClientError(error: unknown): boolean {
     error instanceof HttpResponseError &&
     error.status >= 400 &&
     error.status < 500 &&
+    error.status !== 401 &&
+    error.status !== 403 &&
     error.status !== 408 &&
     error.status !== 429
   );
@@ -61,7 +63,7 @@ export function createFallbackRpcClient(
             return result;
           } catch (error) {
             // Do not fail over on deterministic 4xx client/chain-state responses
-            // (e.g. 404 for a missing big_map key), except 408 and 429.
+            // (e.g. 404 for a missing big_map key), except node-specific denials/limits (401, 403, 408, 429).
             if (isClientError(error)) {
               throw error;
             }
@@ -93,4 +95,4 @@ const fallbackClient = createFallbackRpcClient([
 const Tezos = new TezosToolkit(fallbackClient);
 ```
 
-Because `getRpcUrl()` is synchronous on `RpcClientInterface`, the proxy delegates it directly to the currently active client so utilities such as `RpcClientCache` continue to receive a `string` rather than a `Promise`. Deterministic `4xx` responses (other than `408` and `429`) are rethrown immediately without rotating away from a healthy primary node.
+Because `getRpcUrl()` is synchronous on `RpcClientInterface`, the proxy delegates it directly to the currently active client so utilities such as `RpcClientCache` continue to receive a `string` rather than a `Promise`. Deterministic `4xx` responses (other than node-specific denials/limits such as `401`, `403`, `408`, and `429`) are rethrown immediately without rotating away from a healthy primary node.
