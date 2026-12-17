@@ -22,18 +22,26 @@ function parseArgs(argv) {
   let block = 'head';
   const addresses = [];
 
+  const requireValue = (flag, nextIndex) => {
+    const val = argv[nextIndex];
+    if (val === undefined || val === '' || val.startsWith('-')) {
+      throw new Error(`Missing value for option: ${flag}`);
+    }
+    return val;
+  };
+
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '-h' || arg === '--help') {
       return { help: true };
     } else if (arg === '--rpc') {
-      rpcUrl = argv[++i];
+      rpcUrl = requireValue('--rpc', ++i);
     } else if (arg === '--out') {
-      outFile = argv[++i];
+      outFile = requireValue('--out', ++i);
     } else if (arg === '--format') {
-      format = argv[++i];
+      format = requireValue('--format', ++i);
     } else if (arg === '--block') {
-      block = argv[++i];
+      block = requireValue('--block', ++i);
     } else if (arg.startsWith('-')) {
       throw new Error(`Unknown option: ${arg}`);
     } else {
