@@ -236,4 +236,27 @@ describe('Compact type-only ContractAbi tests', () => {
     expect(mockReadProvider.getStorage).toHaveBeenCalledWith(contractAddress2, 123456);
     expect(mockReadProvider.getScript).not.toHaveBeenCalled();
   });
+
+  it('preserves explicit root %default on an or parameter and prototype-colliding entrypoint names', () => {
+    const paramWithRootDefault = {
+      prim: 'or',
+      annots: ['%default'],
+      args: [
+        { prim: 'int', annots: ['%toString'] },
+        { prim: 'nat', annots: ['%constructor'] },
+      ],
+    };
+
+    const { entrypoints } = deriveEntrypoints(paramWithRootDefault);
+    expect(Object.keys(entrypoints).sort()).toEqual(['constructor', 'default', 'toString']);
+    expect(entrypoints.default).toEqual({
+      prim: 'or',
+      args: [
+        { prim: 'int', annots: ['%toString'] },
+        { prim: 'nat', annots: ['%constructor'] },
+      ],
+    });
+    expect(entrypoints.toString).toEqual({ prim: 'int' });
+    expect(entrypoints.constructor).toEqual({ prim: 'nat' });
+  });
 });
