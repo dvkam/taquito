@@ -812,10 +812,19 @@ export class RpcClientCache implements RpcClientInterface {
     if (this.has(key)) {
       return this.get(key);
     } else {
-      if (typeof this.rpcClient.getBlockHeaderShell !== 'function') {
-        throw new UnsupportedActionError('The RPC client does not support getBlockHeaderShell');
-      }
-      const response = this.rpcClient.getBlockHeaderShell({ block });
+      const response =
+        typeof this.rpcClient.getBlockHeaderShell === 'function'
+          ? this.rpcClient.getBlockHeaderShell({ block })
+          : this.getBlockHeader({ block }).then((header) => ({
+              level: header.level,
+              proto: header.proto,
+              predecessor: header.predecessor,
+              timestamp: header.timestamp,
+              validation_pass: header.validation_pass,
+              operations_hash: header.operations_hash,
+              fitness: header.fitness,
+              context: header.context,
+            }));
       this.put(key, response);
       return response;
     }
@@ -834,10 +843,12 @@ export class RpcClientCache implements RpcClientInterface {
     if (this.has(key)) {
       return this.get(key);
     } else {
-      if (typeof this.rpcClient.getOperationHashes !== 'function') {
-        throw new UnsupportedActionError('The RPC client does not support getOperationHashes');
-      }
-      const response = this.rpcClient.getOperationHashes({ block });
+      const response =
+        typeof this.rpcClient.getOperationHashes === 'function'
+          ? this.rpcClient.getOperationHashes({ block })
+          : this.getBlock({ block }).then((fullBlock) =>
+              fullBlock.operations.map((pass) => pass.map((op) => op.hash))
+            );
       this.put(key, response);
       return response;
     }
