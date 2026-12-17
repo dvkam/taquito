@@ -72,10 +72,8 @@ export function isContractAbi(value: unknown): value is ContractAbi {
     value !== null &&
     'parameter' in value &&
     'storage' in value &&
-    typeof (value as ContractAbi).parameter === 'object' &&
-    (value as ContractAbi).parameter !== null &&
-    typeof (value as ContractAbi).storage === 'object' &&
-    (value as ContractAbi).storage !== null
+    isExtendedExpression((value as ContractAbi).parameter) &&
+    isExtendedExpression((value as ContractAbi).storage)
   );
 }
 

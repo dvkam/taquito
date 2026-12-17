@@ -259,4 +259,24 @@ describe('Compact type-only ContractAbi tests', () => {
     expect(entrypoints.toString).toEqual({ prim: 'int' });
     expect(entrypoints.constructor).toEqual({ prim: 'nat' });
   });
+
+  it('stores %__proto__ as an own enumerable entrypoint without mutating prototype', () => {
+    const paramWithProto = {
+      prim: 'or',
+      args: [
+        { prim: 'int', annots: ['%__proto__'] },
+        { prim: 'unit', annots: ['%ping'] },
+      ],
+    };
+    const { entrypoints } = deriveEntrypoints(paramWithProto);
+    expect(Object.prototype.hasOwnProperty.call(entrypoints, '__proto__')).toBe(true);
+    expect(Object.keys(entrypoints).sort()).toEqual(['__proto__', 'ping']);
+    expect(entrypoints['__proto__']).toEqual({ prim: 'int' });
+  });
+
+  it('rejects storage or parameter snapshots without a Michelson prim in isContractAbi', () => {
+    expect(isContractAbi({ parameter: { prim: 'unit' }, storage: { int: '42' } })).toBe(false);
+    expect(isContractAbi({ parameter: { string: 'bad' }, storage: { prim: 'nat' } })).toBe(false);
+    expect(isContractAbi({ parameter: { prim: 'unit' }, storage: { prim: 'nat' } })).toBe(true);
+  });
 });
