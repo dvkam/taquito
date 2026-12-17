@@ -3,116 +3,98 @@ title: Cancel HTTP requests
 author: Roxane Letourneau
 ---
 
-Having Taquito implemented in composable modules is a design choice to allow users to customize the modules to meet some of their specific needs.
+Having Taquito implemented in composable modules allows you to customize HTTP behavior for your application's needs.
 
-One of these needs might be the ability to **cancel** HTTP requests to optimize the network. Taquito has heavy methods that make a lot of requests to the RPC. For example, in some cases, users might want to cancel a call almost immediately when using it in user interfaces. It is possible to incorporate some logic into the `HttpBackend` and `RpcClient` classes to fulfill this need.
-
-Here is one example to override `HttpBackend` and/or `RpcClient`:
-
-### Create a custom `HttpBackend`  
-Create a class called `CancellableHttpBackend` which extends the `HttpBackend` class. Override the `createRequest` method to utilize an [AbortController](https://developer.mozilla.org/en-US/docs/Web/API/AbortController) to handle and capture abort signals. 
+One common need in UI applications is **cancelling** in-flight HTTP requests when a user navigates away or a component unmounts.
 
 > [!WARNING]
-> We currently use the `AbortController` to timeout requests in the `HttpBackend` class. Plase note that this example will override the timeout functionality. If you want to keep the timeout functionality, you can add a custom timeout to call the cancelRequest method after a certain amount of time.
+> Do not attach a single shared `AbortController` to an application-wide singleton `TezosToolkit`. Calling `abort()` on a shared controller cancels **every** unrelated in-flight request across your app (including `op.confirmation()` polling) and causes subsequent requests on that instance to fail immediately until the controller is replaced. Likewise, avoid reimplementing `HttpBackend.createRequest` with raw `fetch`, which bypasses Taquito's built-in per-attempt timeouts, retries, and error classification.
+
+### Pass an `AbortSignal` directly to `HttpBackend`
+
+`HttpBackend.createRequest` natively accepts an optional `signal?: AbortSignal` in `HttpRequestOptions` and composes it with its built-in per-attempt timeout using `AbortSignal.any`:
 
 ```typescript
-class CancellableHttpBackend extends HttpBackend {
-  private abortController: AbortController;
-  constructor() {
-    super();
-    this.abortController = new AbortController();
-  }
+import { HttpBackend } from '@taquito/http-utils';
 
-  resetAbortController() {
-    this.abortController = new AbortController();
-  }
+const httpBackend = new HttpBackend();
+const controller = new AbortController();
 
-  cancelRequest() {
-    this.abortController.abort();
-  }
+const blockHashPromise = httpBackend.createRequest<string>({
+  url: 'https://tezos-shadownet.octez.io/chains/main/blocks/head/hash',
+  signal: controller.signal,
+});
 
-  async createRequest<T>(
-    [...]
-    let response;
-    
-    try {
-      const response = await fetch(urlWithQuery, {
-        keepalive: false,
-        method,
-        headers,
-        body: JSON.stringify(data),
-        signal: this.abortController.signal,
-      });
+// Cancels only this request while preserving built-in timeouts and retries
+controller.abort();
+```
 
-      if (typeof response === 'undefined') {
-        throw new Error('Response is undefined');
-      }
+### Scoped cancellation for `RpcClient` and `TezosToolkit`
 
-      // Handle responses with status code >= 400
-      if (response.status >= 400) {
-        const errorData = await response.text();
-        throw new HttpResponseError(
-         ...
-        );
-      }
+To cancel higher-level `RpcClient` or `TezosToolkit` calls (such as reads triggered by a UI view), subclass `HttpBackend` by delegating to `super.createRequest` with a scoped `AbortSignal`, and attach it to a **dedicated, short-lived `TezosToolkit` instance** rather than your app's shared singleton:
 
-      if (json) {
-        return response.json() as T;
-      } else {
-        return response.text() as unknown as T;
-      }
-    } catch (e: unknown) {
-      ...
-    } finally {
-      clearTimeout(t);
-    }
-
-    return response.data
-  }
-```   
-
-### Create a custom `RpcClient`  
-Create a class called `CancellableRpcClient` which extends the `RpcClient` class. Pass its constructor an instance of our `CancellableHttpBackend` class. Lastly, add the `cancelRequest` method which is used to trigger the abort signal.
-
-``` ts
+```typescript
+import { HttpBackend, type HttpRequestOptions } from '@taquito/http-utils';
 import { RpcClient } from '@taquito/rpc';
+import { TezosToolkit } from '@taquito/taquito';
 
-class CancellableRpcClient extends RpcClient {
-  httpBackend: CancellableHttpBackend;
-
+export class ScopedAbortHttpBackend extends HttpBackend {
   constructor(
-    url: string,
-    chain: string = 'main',
-    customHttpBackend: CancellableHttpBackend = new CancellableHttpBackend()
+    private readonly signal: AbortSignal,
+    timeout?: number
   ) {
-    super(url, chain, customHttpBackend),
-    this.httpBackend = customHttpBackend;
+    super(timeout);
   }
 
-  cancelRequest(){
-    this.httpBackend.cancelRequest();
+  override createRequest<T>(
+    options: HttpRequestOptions,
+    data?: object | string
+  ): Promise<T> {
+    const signal = options.signal
+      ? AbortSignal.any([this.signal, options.signal])
+      : this.signal;
+    return super.createRequest<T>({ ...options, signal }, data);
   }
 }
-```   
 
-### Set the RpcProvider
-Set `CancellableRpcClient` on our `TezosToolkit` instance instead of using the default `RpcClient` class:
-
-``` ts
-import { TezosToolkit } from '@taquito/taquito';
-import { InMemorySigner } from '@taquito/signer';
-
-const signer: any = new InMemorySigner('your_key');
-const customRpcClient = new CancellableRpcClient('your_RPC_URL')  
-const Tezos = new TezosToolkit(customRpcClient);
-Tezos.setSignerProvider(signer);
-```   
- 
-### Trigger the abort signal
-Now that we've setup the customRpcClient, we can trigger request cancellations by calling:
+export function createCancellableToolkit(
+  rpcUrl: string,
+  signal: AbortSignal,
+  timeout?: number
+): TezosToolkit {
+  const httpBackend = new ScopedAbortHttpBackend(signal, timeout);
+  const rpcClient = new RpcClient(rpcUrl, 'main', httpBackend);
+  return new TezosToolkit(rpcClient);
+}
 ```
-await customRpcClient.cancelRequest();
-```   
+
+### Trigger cancellation for a scoped request
+
+Create a fresh `AbortController` per cancellable operation or component lifecycle (for example, inside a cleanup callback on unmount), while keeping your main `TezosToolkit` instance untouched for long-lived operations like transaction confirmations:
+
+```typescript
+const controller = new AbortController();
+const scopedTezos = createCancellableToolkit(
+  'https://tezos-shadownet.octez.io',
+  controller.signal
+);
+
+const balancePromise = scopedTezos.tz.getBalance('tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb');
+
+// Cancel when the user navigates away or the component unmounts
+controller.abort();
+
+try {
+  const balance = await balancePromise;
+  console.log(balance.toString());
+} catch (error) {
+  if (controller.signal.aborted) {
+    // Request was intentionally cancelled
+  } else {
+    throw error;
+  }
+}
+```
 
 > [!NOTE]
-> The example provided will abort all RPC calls when triggered. There are unquestionably other methods to override and modify Taquito, and this example is just one of many possible implementations.
+> Delegating to `super.createRequest` preserves Taquito's per-attempt timeout (`HttpTimeoutError`), automatic retries on transient errors, and `HttpResponseError` handling. When `controller.abort()` is called, Taquito aborts immediately without retrying.
