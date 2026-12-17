@@ -212,4 +212,28 @@ describe('Compact type-only ContractAbi tests', () => {
     expect(tsOut).toContain(contractAddress2);
     expect(JSON.parse(jsonOut)).toEqual({ [contractAddress2]: abi });
   });
+
+  it('fetches historical storage when reading an ABI-backed contract at a non-head block', async () => {
+    const abi = extractContractAbi(script2);
+    const contractsLibrary = new ContractsLibrary();
+    contractsLibrary.addContractAbi({ [contractAddress2]: abi });
+
+    const historicalStorage = { int: '42' };
+    const mockReadProvider = {
+      getScript: vi.fn(),
+      getEntrypoints: vi.fn(),
+      getStorage: vi.fn().mockResolvedValue(historicalStorage),
+    } as any;
+
+    const wrapper = new ReadWrapperContractsLibrary(mockReadProvider, contractsLibrary);
+
+    const headScript = await wrapper.getScript(contractAddress2, 'head');
+    expect(headScript.storage).toEqual({ prim: 'Unit' });
+    expect(mockReadProvider.getStorage).not.toHaveBeenCalled();
+
+    const historicalScript = await wrapper.getScript(contractAddress2, 123456);
+    expect(historicalScript.storage).toEqual(historicalStorage);
+    expect(mockReadProvider.getStorage).toHaveBeenCalledWith(contractAddress2, 123456);
+    expect(mockReadProvider.getScript).not.toHaveBeenCalled();
+  });
 });

@@ -75,6 +75,7 @@ interface StoredContractsData {
  */
 export class ContractsLibrary implements Extension {
   private _contractsLibrary: StoredContractsData = {};
+  private _abiContracts = new Set<string>();
 
   /**
    * Saves one or more contracts in the library.
@@ -89,8 +90,13 @@ export class ContractsLibrary implements Extension {
     for (const contractAddress in contract) {
       this.validateContractAddress(contractAddress);
       const entry = contract[contractAddress];
-      const normalized = this.normalizeContractEntry(entry, contractAddress);
-      this._contractsLibrary[contractAddress] = normalized;
+      const { data, isAbi } = this.normalizeContractEntry(entry, contractAddress);
+      this._contractsLibrary[contractAddress] = data;
+      if (isAbi) {
+        this._abiContracts.add(contractAddress);
+      } else {
+        this._abiContracts.delete(contractAddress);
+      }
     }
   }
 
@@ -109,6 +115,14 @@ export class ContractsLibrary implements Extension {
     return this._contractsLibrary[contractAddress];
   }
 
+  /**
+   * Returns true if the registered contract was added as a compact type-only ABI
+   * (without a bundled storage snapshot).
+   */
+  isAbiContract(contractAddress: string): boolean {
+    return this._abiContracts.has(contractAddress);
+  }
+
   configureContext(context: Context) {
     context.registerProviderDecorator((context: Context) => {
       context.readProvider = new ReadWrapperContractsLibrary(context.readProvider, this);
@@ -116,7 +130,10 @@ export class ContractsLibrary implements Extension {
     });
   }
 
-  private normalizeContractEntry(entry: ContractEntry, address: string): LegacyContractData {
+  private normalizeContractEntry(
+    entry: ContractEntry,
+    address: string
+  ): { data: LegacyContractData; isAbi: boolean } {
     if (entry && typeof entry === 'object' && 'abi' in entry) {
       if (!isContractAbi(entry.abi)) {
         throw new InvalidScriptFormatError(
@@ -126,23 +143,32 @@ export class ContractsLibrary implements Extension {
         );
       }
       return {
-        script: abiToScript(entry.abi),
-        entrypoints: entry.abi.entrypoints ?? deriveEntrypoints(entry.abi.parameter),
+        isAbi: true,
+        data: {
+          script: abiToScript(entry.abi),
+          entrypoints: entry.abi.entrypoints ?? deriveEntrypoints(entry.abi.parameter),
+        },
       };
     }
 
     if (isContractAbi(entry)) {
       return {
-        script: abiToScript(entry),
-        entrypoints: entry.entrypoints ?? deriveEntrypoints(entry.parameter),
+        isAbi: true,
+        data: {
+          script: abiToScript(entry),
+          entrypoints: entry.entrypoints ?? deriveEntrypoints(entry.parameter),
+        },
       };
     }
 
     const legacy = entry as LegacyContractData;
     this.validateContractScriptFormat(legacy?.script, address);
     return {
-      script: legacy.script,
-      entrypoints: legacy.entrypoints,
+      isAbi: false,
+      data: {
+        script: legacy.script,
+        entrypoints: legacy.entrypoints,
+      },
     };
   }
 
