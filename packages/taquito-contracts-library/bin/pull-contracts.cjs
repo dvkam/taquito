@@ -78,6 +78,19 @@ function sanitizeForTerminal(text) {
     .slice(0, 500);
 }
 
+function containsGlobalConstant(expr) {
+  if (!expr || typeof expr !== 'object') {
+    return false;
+  }
+  if (Array.isArray(expr)) {
+    return expr.some(containsGlobalConstant);
+  }
+  if (expr.prim === 'constant') {
+    return true;
+  }
+  return Array.isArray(expr.args) && expr.args.some(containsGlobalConstant);
+}
+
 async function fetchContractScript(rpcUrl, address, block) {
   const baseUrl = `${rpcUrl}/chains/main/blocks/${encodeURIComponent(block)}/context/contracts/${encodeURIComponent(address)}/script`;
   const normalizedResponse = await fetch(`${baseUrl}/normalized`, {
@@ -102,7 +115,13 @@ async function fetchContractScript(rpcUrl, address, block) {
       `RPC request failed (${response.status}) for ${address}: ${sanitizeForTerminal(await response.text())}`
     );
   }
-  return response.json();
+  const script = await response.json();
+  if (containsGlobalConstant(script.code)) {
+    throw new Error(
+      `Contract ${address} references unresolved global constants and the RPC endpoint does not support /script/normalized`
+    );
+  }
+  return script;
 }
 
 async function main() {
