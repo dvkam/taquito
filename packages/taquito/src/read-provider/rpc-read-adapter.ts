@@ -24,8 +24,6 @@ import {
  * Converts calls from TzReadProvider into calls to the wrapped RpcClient in a format it can understand.
  */
 export class RpcReadAdapter implements TzReadProvider {
-  private chainIdPromise?: Promise<string>;
-
   constructor(private rpc: RpcClientInterface) {}
 
   /**
@@ -237,13 +235,7 @@ export class RpcReadAdapter implements TzReadProvider {
    * Access the chain id
    */
   async getChainId(): Promise<string> {
-    if (!this.chainIdPromise) {
-      this.chainIdPromise = this.rpc.getChainId().catch((err) => {
-        this.chainIdPromise = undefined;
-        throw err;
-      });
-    }
-    return this.chainIdPromise;
+    return this.rpc.getChainId();
   }
 
   /**

@@ -148,20 +148,6 @@ describe('Wire-byte RPC optimizations', () => {
     }
   });
 
-  it('caches chain_id in RpcReadAdapter and retries after a failed lookup', async () => {
-    const rpc = new RpcClient('http://unused.invalid');
-    const getChainId = vi
-      .spyOn(rpc, 'getChainId')
-      .mockRejectedValueOnce(new Error('transient'))
-      .mockResolvedValue('NetXdQprcVkpaWU');
-    const adapter = new RpcReadAdapter(rpc);
-
-    await expect(adapter.getChainId()).rejects.toThrow('transient');
-    expect(await adapter.getChainId()).toBe('NetXdQprcVkpaWU');
-    expect(await adapter.getChainId()).toBe('NetXdQprcVkpaWU');
-    expect(getChainId).toHaveBeenCalledTimes(2);
-  });
-
   it('caches getCounter, getBlockHeaderShell, and getOperationHashes in RpcClientCache', async () => {
     const rpc = new RpcClient('http://unused.invalid');
     const cache = new RpcClientCache(rpc);
