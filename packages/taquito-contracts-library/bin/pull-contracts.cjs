@@ -70,6 +70,14 @@ function parseArgs(argv) {
   };
 }
 
+function sanitizeForTerminal(text) {
+  return String(text)
+    .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+    .trim()
+    .slice(0, 500);
+}
+
 async function fetchContractScript(rpcUrl, address, block) {
   const baseUrl = `${rpcUrl}/chains/main/blocks/${encodeURIComponent(block)}/context/contracts/${encodeURIComponent(address)}/script`;
   const normalizedResponse = await fetch(`${baseUrl}/normalized`, {
@@ -85,13 +93,13 @@ async function fetchContractScript(rpcUrl, address, block) {
   }
   if (normalizedResponse.status !== 404 && normalizedResponse.status !== 405) {
     throw new Error(
-      `RPC request failed (${normalizedResponse.status}) for ${address}: ${await normalizedResponse.text()}`
+      `RPC request failed (${normalizedResponse.status}) for ${address}: ${sanitizeForTerminal(await normalizedResponse.text())}`
     );
   }
   const response = await fetch(baseUrl, { headers: { Accept: 'application/json' } });
   if (!response.ok) {
     throw new Error(
-      `RPC request failed (${response.status}) for ${address}: ${await response.text()}`
+      `RPC request failed (${response.status}) for ${address}: ${sanitizeForTerminal(await response.text())}`
     );
   }
   return response.json();
